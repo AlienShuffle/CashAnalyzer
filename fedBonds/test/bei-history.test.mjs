@@ -43,7 +43,7 @@ test("look-back periods use trading days and roll non-trading calendar targets b
     // Saturday 2025-11-08 rolls back to Friday; leap day clamps to February 28.
     assert.equal(historyPeriods("2026-11-09").find(p => p.period === "1y").candidates[0], "2025-11-07");
     assert.equal(historyPeriods("2028-02-29").find(p => p.period === "1y").targetDate, "2027-02-28");
-    assert.equal(periods["1y"].candidates.length, 4);
+    assert.equal(periods["1y"].candidates.length, 21);
     assert.throws(() => historyPeriods("2026-02-30"), /Invalid date/);
 });
 
@@ -79,8 +79,12 @@ test("history uses archives, backfills missing dates, falls back to earlier days
             else if (date.startsWith("2025-")) throw new Error(`unavailable ${date}`);
         },
     });
-    assert.deepEqual(attempts, ["2026-10-05", "2026-10-02", "2026-05-08",
-        "2025-11-04", "2025-11-03", "2025-10-31", "2025-10-30"]);
+    assert.deepEqual(attempts.slice(0, 3), ["2026-10-05", "2026-10-02", "2026-05-08"]);
+    const yearAttempts = attempts.slice(3);
+    assert.equal(yearAttempts.length, 21);
+    assert.deepEqual(yearAttempts.slice(0, 4), ["2025-11-04", "2025-11-03", "2025-10-31", "2025-10-30"]);
+    // 20 trading days before 2025-11-04, skipping Columbus Day 2025-10-13.
+    assert.equal(yearAttempts.at(-1), "2025-10-06");
     assert.deepEqual(Object.keys(reports), variants);
     const report = reports["sa-decay-bid"];
     assert.equal(report.asOfDate, "2026-11-04");

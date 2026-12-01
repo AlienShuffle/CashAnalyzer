@@ -120,7 +120,10 @@ periods that cannot be produced are listed in `missing`.
 Dates are read from the local daily archive. When any of the 12 grid variants
 is missing for a date, the date is backfilled with
 [the historical command](#generate-a-historical-daily-entry). If FedInvest has
-no prices, up to three earlier trading days are tried. A period that still
+no prices, up to three earlier trading days are tried — twenty for the `1y`
+period, because CPI release gaps (such as the autumn-2025 shutdown) stall the
+Ref CPI horizon and can make several weeks of historical dates irreproducible.
+A period that still
 fails is reported on stderr and recorded in `missing`; the daily job does
 not fail. Backfilled dates are permanent archive entries, so later runs reuse
 them; unchanged outputs are not rewritten. Run manually from the repository root:

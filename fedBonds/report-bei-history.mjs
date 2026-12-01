@@ -10,6 +10,9 @@ export const variants = ["ask", "bid"].flatMap(side =>
     ["", "sa-", "sa-decay-", "fwd-", "fwd-sa-", "fwd-sa-decay-"].map(qualifier => `${qualifier}${side}`));
 const csvHeader = "period, targetDate, asOfDate, basis, nominalBasis, curveDate, term, date, tipsZeroCc, tipsZeroBey, nominalZeroCc, nominalZeroBey, beiCc, beiBey";
 const fallbackDays = 3;
+// CPI release gaps (e.g. the autumn-2025 shutdown) stall the Ref CPI horizon for weeks, making
+// historical backfills fail; the 1y period walks back further to reach a reproducible date.
+const yearFallbackDays = 20;
 
 const shiftDays = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
 
@@ -41,7 +44,7 @@ export function historyPeriods(anchor) {
     checkedDate(anchor);
     const holidays = treasuryHolidays(Number(anchor.slice(0, 4)) - 2, Number(anchor.slice(0, 4)));
     const onOrBefore = date => isTradingDay(date, holidays) ? date : shiftTrading(date, -1, holidays);
-    const candidates = first => Array.from({ length: fallbackDays + 1 }, (_, i) => shiftTrading(first, -i, holidays));
+    const candidates = (first, days = fallbackDays) => Array.from({ length: days + 1 }, (_, i) => shiftTrading(first, -i, holidays));
     const prior = shiftTrading(anchor, -1, holidays);
     return [
         { period: "current", targetDate: anchor, candidates: [anchor] },
@@ -50,7 +53,7 @@ export function historyPeriods(anchor) {
             const targetDate = shiftDays(anchor, -days);
             return { period: `${days}d`, targetDate, candidates: candidates(onOrBefore(targetDate)) };
         }),
-        { period: "1y", targetDate: yearAgo(anchor), candidates: candidates(onOrBefore(yearAgo(anchor))) },
+        { period: "1y", targetDate: yearAgo(anchor), candidates: candidates(onOrBefore(yearAgo(anchor)), yearFallbackDays) },
     ];
 }
 

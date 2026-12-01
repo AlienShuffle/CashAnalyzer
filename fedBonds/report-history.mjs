@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { toPublishedRows } from "./node-fedBonds-update.mjs";
 import { localDaily, copyDailyFile, syncDailyArchive } from "./lib/daily-archive.mjs";
@@ -57,9 +57,21 @@ export function buildHistoricalReport({ date, input, fetch: forceFetch }) {
     const cwd = path.join(repo, "fedBonds");
     const stagedCloud = path.join(staging, "cloudflare/public/Treasuries");
     const env = { ...process.env, HOME: staging, errFile: path.join(staging, "errors.log"), BOND_DAILY_ONLY: "true" };
-    const run = (command, args, options = {}) => execFileSync(command, args, {
-        cwd, env, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, ...options,
-    });
+    // Capture the child's stderr so failures do not print directly into the job log; the full
+    // output is kept on error.stderr and the catch block folds the cause into the message.
+    const run = (command, args, options = {}) => {
+        const result = spawnSync(command, args, {
+            cwd, env, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, ...options,
+        });
+        if (result.error) throw result.error;
+        if (result.status !== 0) {
+            const error = new Error(`Command failed: ${command} ${args.join(" ")}`);
+            error.stderr = result.stderr ?? "";
+            throw error;
+        }
+        if (result.stderr) process.stderr.write(result.stderr);
+        return result.stdout;
+    };
     try {
         fs.mkdirSync(cwd, { recursive: true });
         fs.mkdirSync(path.join(repo, "FedInvest/history"), { recursive: true });
@@ -109,8 +121,15 @@ export function buildHistoricalReport({ date, input, fetch: forceFetch }) {
         }
         console.log(`Archived 66 daily report files for ${date} in ${daily}; only the last three months are published. Latest reports were not changed.`);
     } catch (error) {
-        const errors = env.errFile;
-        if (fs.existsSync(errors)) process.stderr.write(fs.readFileSync(errors, "utf8"));
+        // Keep expected backfill failures (e.g. BEI history walking back over irreproducible
+        // dates) from dumping stack traces into the job log: collect the pipeline's error log
+        // on error.stderr and fold the cause line into the message. The CLI entry point still
+        // prints error.stderr for direct diagnosis.
+        const logged = fs.existsSync(env.errFile) ? fs.readFileSync(env.errFile, "utf8") : "";
+        error.stderr = `${error.stderr ?? ""}${logged}`;
+        const cause = error.stderr.split("\n").map(line => line.trim())
+            .filter(line => /^(\w+ )?Error:/.test(line)).at(-1);
+        if (cause) error.message += ` (${cause})`;
         throw error;
     } finally {
         fs.rmSync(staging, { recursive: true, force: true });
@@ -121,6 +140,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
         buildHistoricalReport(parseOptions(process.argv.slice(2)));
     } catch (error) {
+        if (error.stderr) process.stderr.write(error.stderr);
         console.error(error.message);
         process.exitCode = 1;
     }
