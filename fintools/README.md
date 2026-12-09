@@ -219,10 +219,8 @@ for them so their development-mode dependencies are preserved.
 ```bash
 fintools/update-consumer.sh --dry-run /path/to/sheet      # show the plan
 fintools/update-consumer.sh /path/to/sheet                # confirm, then apply
-fintools/update-consumer.sh -V XXX --push /path/to/sheet  # pin 160 and push
+fintools/update-consumer.sh -V XXX --push /path/to/sheet  # pin XXX and push
 fintools/update-consumer.sh --list                        # wrapper file names
-# run the suggested push script and version the script as well.
-(cd optimizer-sheet ; clasp-version.sh 'updated to fintools XXX, feature A.')
 ```
 
 - Only generated wrapper files from [wrapper/](./wrapper/) that already exist
@@ -239,6 +237,59 @@ fintools/update-consumer.sh --list                        # wrapper file names
 - Changes require confirmation (`--yes` skips it), originals are backed up to
   a temporary directory outside the project, and nothing is pushed without
   `--push` (which uses the target's `.clasp.auth` when present).
+
+After applying an update, preserve both the consumer's source history and an
+Apps Script snapshot:
+
+1. In the consumer's Git repository, review and commit the changed manifest
+   and wrapper files. Stage only the intended changes, never credentials:
+
+   ```bash
+   cd /path/to/sheet
+   git status --short
+   git diff
+   git add <changed-files>
+   git commit -m "Update consumer to fintools vNNN"
+   ```
+
+2. Push the consumer source to Apps Script, unless the update already used
+   `--push`:
+
+   ```bash
+   clasp-push.sh
+   ```
+
+   This local helper runs `clasp -A .clasp.auth push --force`. Without the
+   helper, run that command directly; omit `-A .clasp.auth` if the project
+   uses your default clasp login.
+
+3. Smoke-test representative worksheet formulas and forced refreshes. Keep
+   the fintools dependency pinned with development mode disabled so the
+   test uses the intended published library version.
+
+4. After successful testing, create an immutable consumer version. Include
+   the consumer Git commit, fintools version and a short test/change summary:
+
+   ```bash
+   clasp-version.sh "$(git rev-parse --short HEAD) - fintools vNNN; updated wrappers; smoke-tested"
+   clasp -A .clasp.auth versions
+   ```
+
+   The local `clasp-version.sh` helper runs
+   `clasp -A .clasp.auth version "<description>"`. Without the helper, run
+   that command directly; omit the auth option when using the default login.
+
+5. Push the consumer's Git commit to its remote:
+
+   ```bash
+   git push
+   ```
+
+A Git commit preserves source history; `clasp push` updates the consumer's
+active source; `clasp version` snapshots the uploaded source. Creating a
+version does not upload local changes or update a deployment. Ordinary
+sheet-bound custom functions normally need no deployment update; consumers
+with versioned web-app or API deployments require a separate deployment update.
 
 ## REFCPI caching
 
