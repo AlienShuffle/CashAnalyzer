@@ -64,6 +64,52 @@ function setup() {
     return { core, sheet, store, writes, calls, cache };
 }
 
+test("CAPE uses the newest CAPE observation, preserves dates and supports cached and forced reads", () => {
+    const { core, sheet, store, writes } = setup();
+    let fetches = 0;
+    let value = 38.27;
+    store.set("multpl.com-CAPE-Recent-23", JSON.stringify([[new Date(2026, 10, 20), 36.44]]));
+    core.UrlFetchApp = { fetch(url) {
+        assert.equal(url, "https://historyofmarket.com/api/sp500/pe.json");
+        fetches++;
+        return { getContentText: () => JSON.stringify({
+            updated: "2026-12-09",
+            pe: [{ date: "2026-12-09", value: 27.89 }],
+            cape: [
+                { date: "2026-12-08", value, basis: "price-scaled", anchor: "2026-11-20" },
+                { date: "2026-11-20", value: 36.44 },
+            ],
+        }) };
+    } };
+    const expected = [[new Date(2026, 11, 8), 38.27]];
+    assert.deepEqual(plain(sheet.multplGetCachedCAPE()), expected);
+    assert.deepEqual(plain(sheet.multplGetCachedCAPE()), expected);
+    assert.equal(fetches, 1);
+    value = 38.5;
+    assert.deepEqual(plain(sheet.multplGetCachedCAPE(true)), [[new Date(2026, 11, 8), 38.5]]);
+    assert.equal(fetches, 2);
+    assert.equal(writes.length, 2);
+});
+
+test("CAPE rejects missing or invalid observations and propagates failures without caching", () => {
+    const { core, sheet, writes } = setup();
+    for (const data of [null, {}, { pe: [{ date: "2026-12-08", value: 27.89 }] },
+        { cape: [] }, { cape: {} }, { cape: [null] },
+        ...[null, "38.27", 0, -1].map(value => ({ cape: [{ date: "2026-12-08", value }] })),
+        ...["bad", "2026-02-30", "2026-13-01", "2026-12-00"].map(date => ({
+            cape: [{ date, value: 38.27 }],
+        }))]) {
+        core.UrlFetchApp = { fetch: () => ({ getContentText: () => JSON.stringify(data) }) };
+        assert.throws(() => sheet.multplGetCachedCAPE(), /(?:No|Invalid) CAPE/);
+    }
+    core.UrlFetchApp = { fetch: () => ({ getContentText: () => "invalid JSON" }) };
+    assert.throws(() => sheet.multplGetCachedCAPE(), { name: "SyntaxError" });
+    const error = new Error("Network unavailable");
+    core.UrlFetchApp = { fetch() { throw error; } };
+    assert.throws(() => sheet.multplGetCachedCAPE(), value => value === error);
+    assert.equal(writes.length, 0);
+});
+
 test("CNBC dated chart lookup matches calendar dates and preserves the chart return shape", () => {
     const { core } = setup();
     const bar = (tradeTime, close, extra = {}) => ({ tradeTime, close, low: "90.00", volume: "100", ...extra });
