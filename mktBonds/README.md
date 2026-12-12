@@ -79,6 +79,12 @@ archives. Temporary collection/publication files are not report types. The
 shared publisher's per-CUSIP history branch is disabled; these jobs do not
 currently publish per-CUSIP history files.
 
+Each TIPS side tracks a fingerprint of its input quotes in `history/`. Changed
+quotes, including corrections with the same timestamp, force a TIPS refresh
+without waiting for normal delay or weekend gates. An absent fingerprint causes
+one refresh on the first run. Curve generation still requires matching quote
+and TIPS timestamps; a mismatch is reported rather than published.
+
 ### Published report families
 
 `<side>` means `ask` or `bid`. Each entry below has both `.csv` and `.json`

@@ -142,7 +142,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!first) throw new Error("No mktTips rows supplied for the nominal curve");
     const quoteDates = new Set(quotes.map(q => q.asOfDate));
     if (quoteDates.size !== 1 || !quoteDates.has(first.asOfDate)) {
-        throw new Error("mktBonds quotes and mktTips rows must share one asOfDate");
+        throw new Error(`mktBonds quotes and mktTips rows must share one asOfDate; quotes=${JSON.stringify([...quoteDates])}, mktTips=${JSON.stringify(first.asOfDate)}`);
     }
     const context = { asOfDate: first.asOfDate, settleDate: first.settle_date, forwardDate: first.fwd_date, repoRate: Number(first.repo_rate) };
     console.log(JSON.stringify(buildNominalCurveAnalysis(quotes, context, options)));
