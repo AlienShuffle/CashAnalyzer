@@ -125,6 +125,20 @@ publishBeiGrid() {
 runTipsSide() {
     local side="$1"
     shift
+    local curveInput="$curveCloudflareDir/${reportPrefix}Tips-$side-rate.json"
+    local quoteFingerprintFile="history/${reportPrefix}Tips-$side-quotes.sha256"
+    local quoteFingerprint currentFingerprint
+    local refreshArgs=()
+    if ! quoteFingerprint=$(sha256sum "$quoteFile"); then
+        echo "Cannot fingerprint published bond quotes: $quoteFile" >&2
+        return 1
+    fi
+    quoteFingerprint=${quoteFingerprint%% *}
+    if [ ! -s "$curveInput" ] || [ ! -s "$quoteFingerprintFile" ] ||
+        [ "$(cat "$quoteFingerprintFile")" != "$quoteFingerprint" ]; then
+        echo "Bond quotes changed or TIPS snapshot is missing; refreshing ${reportPrefix}Tips-$side."
+        refreshArgs=(-f)
+    fi
     ../bin/FedInvest-update-common-job.sh \
         --sourceName "$sourceName" \
         --outputName "${reportPrefix}Tips-$side" \
@@ -135,10 +149,10 @@ runTipsSide() {
         -nodeArg "--priceSide=$side --mktBonds=$quoteFile --reportSource=$reportSource --settlementDays=${BOND_SETTLEMENT_DAYS:-1}$asOfArg" \
         --nightDelayHour 8 \
         --pubDelay 3 \
+        "${refreshArgs[@]}" \
         "$@" || return $?
 
     priceSide="$side"
-    curveInput="$curveCloudflareDir/${reportPrefix}Tips-$side-rate.json"
     if [ ! -s "$curveInput" ]; then
         echo "Missing published mktTips input: $curveInput" >&2
         return 1
@@ -148,8 +162,21 @@ runTipsSide() {
     nominalSource=${curveReportSource% *}
     nominalSource=${nominalSource// /-}
 
+    if ! currentFingerprint=$(sha256sum "$quoteFile"); then
+        echo "Cannot fingerprint published bond quotes: $quoteFile" >&2
+        return 1
+    fi
+    if [ "${currentFingerprint%% *}" != "$quoteFingerprint" ]; then
+        echo "Bond quotes changed during ${reportPrefix}Tips-$side processing; retry required." >&2
+        return 1
+    fi
+
     # The TIPS curves need the nominal curve of the same date and quote side.
     publishNominalCurve settle "${reportPrefix}Nominal-grid-$side" || return $?
+    if ! printf '%s\n' "$quoteFingerprint" >"$quoteFingerprintFile"; then
+        echo "Cannot record bond quote fingerprint: $quoteFingerprintFile" >&2
+        return 1
+    fi
     publishNominalCurve forward "${reportPrefix}Nominal-grid-fwd-$side" || return $?
     publishCurve settle "${reportPrefix}Tips-curve-$side" || return $?
     publishCurve settle-sa "${reportPrefix}Tips-curve-sa-$side" || return $?

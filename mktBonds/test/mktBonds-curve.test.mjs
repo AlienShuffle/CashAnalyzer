@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { accruedInterest } from "../lib/coupons.mjs";
 import { svenssonZero, tipsZeroModelPrice } from "../lib/zero/index.mjs";
 import { buildNominalCurveAnalysis, parseOptions } from "../node-calc-mktBonds-curve.mjs";
@@ -58,6 +63,26 @@ test("nominal curve options are validated", () => {
     assert.equal(parseOptions("--basis=forward --priceSide=bid").basis, "forward");
     assert.throws(() => parseOptions("--basis=x"), /basis/);
     assert.throws(() => parseOptions("--nope=1"), /Unknown option/);
+});
+
+test("nominal curve rejects mismatched quote timestamps and reports both inputs", t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nominal-curve-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "quotes.json");
+    const script = fileURLToPath(new URL("../node-calc-mktBonds-curve.mjs", import.meta.url));
+    for (const dates of [
+        ["2026-10-05T1705"],
+        ["2026-10-05T1235", "2026-10-05T1705"],
+    ]) {
+        fs.writeFileSync(file, JSON.stringify(dates.map(asOfDate => ({ asOfDate }))));
+        const result = spawnSync(process.execPath, [script, `--mktBonds=${file}`], {
+            input: JSON.stringify([{ asOfDate: context.asOfDate }]), encoding: "utf8",
+        });
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /must share one asOfDate/);
+        assert.ok(result.stderr.includes(`quotes=${JSON.stringify(dates)}`));
+        assert.ok(result.stderr.includes(`mktTips=${JSON.stringify(context.asOfDate)}`));
+    }
 });
 
 test("nominal curve remains finite when settlement is a coupon payment date", () => {

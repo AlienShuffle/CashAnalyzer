@@ -212,9 +212,9 @@ globalThis.fetch = async url => {
     const errFile = path.join(home, "job-errors.log");
     fs.writeFileSync(path.join(cwd, "history/fedBei-stability-cache.json"),
         JSON.stringify({ key: "shortYears=3;v2", entries: { "2026-10-02|ask|sa|settle": "obsolete T+1" } }));
-    const run = (job = "./job-fedBonds-update.sh", workDir = cwd, env = {}) => {
+    const run = (job = "./job-fedBonds-update.sh", workDir = cwd, env = {}, args = ["-f"]) => {
         fs.writeFileSync(errFile, "");
-        const result = spawnSync("bash", [job, "-f"], {
+        const result = spawnSync("bash", [job, ...args], {
             cwd: workDir, encoding: "utf8", timeout: 120000,
             env: { ...process.env, HOME: home, errFile, NODE_OPTIONS: `--import=${pathToFileURL(mock).href}`, ...env },
         });
@@ -410,4 +410,55 @@ globalThis.fetch = async url => {
     assert.notEqual(failure.status, 0);
     assert.match(failure.stderr, /Invalid FedInvest/);
     assert.equal(fs.readFileSync(path.join(target, "fedBonds-rate.json"), "utf8"), published);
+
+    const clockBin = path.join(home, "clock-bin");
+    fs.mkdirSync(clockBin);
+    fs.writeFileSync(path.join(clockBin, "date"),
+        '#!/bin/sh\ncase "$1" in +%H) echo 12;; +%a) echo Tue;; *) exec /usr/bin/date "$@";; esac\n',
+        { mode: 0o755 });
+    const commonEnv = { PATH: `${clockBin}:${process.env.PATH}`, BOND_DAILY_ONLY: "true" };
+    for (const [dir, source, prefix, extra] of [
+        [marketDir, "mktBonds", "mkt", marketEnv],
+        [cwd, "fedBonds", "fed", {
+            BOND_SOURCE_NAME: "fedBonds", BOND_REPORT_PREFIX: "fed", BOND_REPORT_SOURCE: "FedInvest",
+            BOND_SETTLEMENT_DAYS: "0", BOND_TIPS_META_FILE: path.join(cloud, "TIPSmeta.csv"),
+        }],
+    ]) {
+        const sourceDir = path.join(cloud, source);
+        const quotePath = path.join(sourceDir, `${source}-rate.json`);
+        const updatedQuotes = JSON.parse(fs.readFileSync(quotePath, "utf8"));
+        const newDate = source === "mktBonds" ? "2026-10-02T1505" : "2026-10-05";
+        for (const row of updatedQuotes) row.asOfDate = newDate;
+        fs.writeFileSync(quotePath, JSON.stringify(updatedQuotes));
+        const job = source === "mktBonds" ? "./job-mktTips-update.sh" : "../mktBonds/job-mktTips-update.sh";
+        const env = { ...commonEnv, ...extra };
+        if (source === "mktBonds") {
+            const fingerprint = path.join(dir, "history/mktTips-ask-quotes.sha256");
+            const beforeFailure = fs.readFileSync(fingerprint, "utf8");
+            const failedRefresh = run(job, dir, { ...env, BOND_TIPS_META_FILE: path.join(home, "missing.csv") }, []);
+            assert.notEqual(failedRefresh.status, 0);
+            assert.equal(fs.readFileSync(fingerprint, "utf8"), beforeFailure);
+        }
+        const changed = run(job, dir, env, []);
+        assert.equal(changed.status, 0, changed.stdout + changed.stderr);
+        for (const side of ["ask", "bid"]) {
+            assert.match(changed.stdout, new RegExp(`refreshing ${prefix}Tips-${side}`));
+            const rows = JSON.parse(fs.readFileSync(path.join(sourceDir, `${prefix}Tips-${side}-rate.json`), "utf8"));
+            assert.ok(rows.every(row => row.asOfDate === newDate));
+        }
+
+        const correctedTip = updatedQuotes.find(row => row.securitytype === "TIPS");
+        correctedTip.ask = Number(correctedTip.ask) + 0.01;
+        fs.writeFileSync(quotePath, JSON.stringify(updatedQuotes));
+        const corrected = run(job, dir, env, []);
+        assert.equal(corrected.status, 0, corrected.stdout + corrected.stderr);
+        assert.match(corrected.stdout, new RegExp(`refreshing ${prefix}Tips-ask`));
+        assert.match(corrected.stdout, new RegExp(`refreshing ${prefix}Tips-bid`));
+        const correctedRows = JSON.parse(fs.readFileSync(path.join(sourceDir, `${prefix}Tips-ask-rate.json`), "utf8"));
+        assert.equal(correctedRows.find(row => row.cusip === correctedTip.cusip).settle_clean_price, correctedTip.ask);
+        const unchanged = run(job, dir, env, []);
+        assert.equal(unchanged.status, 0, unchanged.stdout + unchanged.stderr);
+        assert.doesNotMatch(unchanged.stdout, /Bond quotes changed/);
+        assert.match(unchanged.stdout, /Published file is not yet|Last Run is not yet/);
+    }
 });
