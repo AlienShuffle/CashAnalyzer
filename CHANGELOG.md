@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Log job-control invocation arguments and nonzero child exit codes while
+  continuing to run subsequent jobs.
 - Stop forcing Puppeteer 25.7.0 during development dependency updates; use each
   project's declared version range instead.
 - Remove missing-fiscal-year warnings from tax calculations; retain the existing

@@ -14,6 +14,9 @@ those checks where supported. Neither option overrides missing-source-data or
 scratch-environment backup/Git-sync guards. The controller repeats until stopped.
 If using `--sleep`, place it before the job flags, for example
 `./job-control.sh --sleep 60m --runWeekends -f`.
+The job log records the original invocation arguments and reports nonzero job
+exit codes; the controller continues with the remaining jobs after a failure.
+Arguments are logged verbatim in shell-escaped form, so do not pass secrets.
 
 ## Updating Node dependencies
 
