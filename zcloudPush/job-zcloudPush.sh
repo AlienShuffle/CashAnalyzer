@@ -10,6 +10,9 @@ while [ -n "$1" ]; do
         #echo "bankname=$bankName"
         shift
         ;;
+    "--runWeekends")
+        runWeekends=true
+        ;;
     "-f")
         forceRun=true
         #echo "forceRun=$forceRun"

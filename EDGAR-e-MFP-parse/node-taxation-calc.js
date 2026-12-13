@@ -16,7 +16,6 @@ if (json.length == 0) process.exit(1);
 const timestamp = new Date;
 const ticker = json[0].ticker;
 const fiscalYearEnd = json[0].fiscalYearEnd;
-if (!fiscalYearEnd) console.error(`${ticker}: no Fiscal Year Reported!`)
 
 // manage the main year objects as they are sparse and need setup.
 let years = [];

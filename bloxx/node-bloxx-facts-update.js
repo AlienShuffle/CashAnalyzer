@@ -23,6 +23,7 @@ for (const fund of funds) {
         url: fund.url,
         timestamp: new Date()
     };
+    if (safeObjectRef(fund.accountType)) rowData.accountType = fund.accountType;
     if (safeObjectRef(fund.expenseRatio)) rowData.expenseRatio = fund.expenseRatio;
     urls.push(rowData);
 }
@@ -105,7 +106,7 @@ for (const fund of urls) {
     }
 
     // Fund Name
-    const rawFundName = await selectElement('body > section:nth-child(7) > div > div.fund_information > div > div > div.right_band > div.card_band > table > tbody > tr:nth-child(1) > td:nth-child(2) > span');
+    const rawFundName = fund.accountType;
     if (!rawFundName) {
         console.error(`No rawFundName found for ticker '${ticker}'`);
     } else {

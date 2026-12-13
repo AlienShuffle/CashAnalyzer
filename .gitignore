@@ -106,6 +106,7 @@ dist
 # TernJS port file
 .tern-port
 # CashAnalyzer temp data files
+EDGAR-c-meta/*.last-run
 USFR/USFR-distro-new.csv
 USFR/USFR-distro-new.json
 USFR/USFR-facts-new.json

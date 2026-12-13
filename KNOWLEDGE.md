@@ -1,5 +1,22 @@
 # Dependency maintenance findings
 
+## BondBloxx fund names
+
+The XHLF and XONE product pages still contain their fund names, but the facts
+scraper's positional `body > section:nth-child(7)` selector returned no match
+on both live pages during investigation on 2026-12-12. The product-list parser
+already extracts these names as `accountType`; the facts scraper now preserves
+that field rather than discarding it and scraping the name again. Missing
+product-list names still produce an explicit warning.
+
+## FINRA retrieval scheduling
+
+Money-market and ETF searches merge into the same `data/finra.json` file, but
+their run delays are tracked independently. Each successful retrieval writes a
+nonempty `<search-file>.last-run` marker, even if the merged data is unchanged.
+Failed retrievals do not advance the marker. These local markers are ignored by
+Git; their absence allows the next run, and `-f` bypasses their delay checks.
+
 ## Audit investigation (2026-12-12)
 
 Using npm 12.2.3 and the public npm registry, `npm audit --package-lock-only`

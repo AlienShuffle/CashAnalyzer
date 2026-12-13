@@ -10,6 +10,9 @@ runDelayHours=4
 nightDelayHour=9
 while [ -n "$1" ]; do
     case $1 in
+    "--runWeekends")
+        runWeekends=true
+        ;;
     "-f")
         forceRun=true
         #echo "forceRun=$forceRun"

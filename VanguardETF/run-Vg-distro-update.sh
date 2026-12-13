@@ -28,9 +28,11 @@ while [ -n "$1" ]; do
     #echo "runDelayHours=$runDelayHours"
     shift
     ;;
+  "--runWeekends")
+    runWeekends=true
+    ;;
   *)
     echo "$(basename $0): Parameter $1 ignored"
-    shift
     ;;
   esac
   shift
@@ -99,6 +101,6 @@ cat "$curlFile" |
     --accountClass Funds \
     --nodeArg "$ticker" \
     --processScript ./node-Vg-yield-update.js \
-    --pubDelay $pubDelayHours --runDelay $runDelayHours -q "$@" $dashF
+    --pubDelay $pubDelayHours --runDelay $runDelayHours -q "$@" $dashF ${runWeekends:+--runWeekends}
 rm -f "$curlFile"
 exit 0

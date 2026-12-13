@@ -26,9 +26,11 @@ while [ -n "$1" ]; do
         #echo "searchFile=$searchFile"
         shift
         ;;
+    "--runWeekends")
+        runWeekends=true
+        ;;
     *)
         echo "$(basename $0): Parameter $1 ignored"
-        shift
         ;;
     esac
     shift
@@ -44,7 +46,7 @@ source ../meta.common.sh
 source ../bin/nodeJobUtils.sh
 
 pubDelayFile=""
-runDelayFile="$finraFile"
+runDelayFile="${searchFile#@}.last-run"
 source ../bin/testDelays.sh
 
 cookies=finra.cookie.jar.txt
@@ -85,7 +87,7 @@ if [ ! -s "$tmpFile" ]; then
 fi
 if [ ! -s "$finraFile" ]; then
     #echo "Empty $finraFile file, skipping merge process."
-    cat "$tmpFile" >"$finraFile"
+    publishFile "$tmpFile" "$finraFile" || exit 1
     echo $finraFile created.
 else
     if ! node ../lib/node-mergeFinra.js "$tmpFile" --input "$finraFile" --output finra.merge.json ||
@@ -95,10 +97,14 @@ else
         exit 1
     fi
     if ../bin/jsonDifferent.sh finra.merge.json "$finraFile"; then
-        cat finra.merge.json >"$finraFile"
+        publishFile finra.merge.json "$finraFile" || exit 1
         echo $finraFile updated.
     else
         echo no change.
     fi
+fi
+if ! date +%s >"$runDelayFile"; then
+    echo "failed to record successful FINRA retrieval in $runDelayFile." >&2
+    exit 1
 fi
 rm -f $tmpFile finra.merge.json raw.jq.json raw.json

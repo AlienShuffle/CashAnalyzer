@@ -71,7 +71,6 @@ while [ -n "$1" ]; do
         ;;
     *)
         echo "$(basename $0): Parameter $1 ignored"
-        shift
         ;;
     esac
     shift

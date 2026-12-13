@@ -1,5 +1,20 @@
 # CashAnalyzer
 
+## Running scheduled jobs
+
+From the repository root:
+
+```bash
+./job-control.sh --runWeekends       # allow jobs through weekend scheduling gates
+./job-control.sh -f --runWeekends    # also bypass supported run/publication delays
+```
+
+`--runWeekends` does not force fresh data or bypass delay checks; `-f` handles
+those checks where supported. Neither option overrides missing-source-data or
+scratch-environment backup/Git-sync guards. The controller repeats until stopped.
+If using `--sleep`, place it before the job flags, for example
+`./job-control.sh --sleep 60m --runWeekends -f`.
+
 ## Updating Node dependencies
 
 Run these scripts from the repository root with Node.js and npm installed. Each

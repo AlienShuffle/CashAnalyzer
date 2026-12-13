@@ -9,6 +9,9 @@ runDelayHours=2
 #sourceName=$(basename $(pwd))
 while [ -n "$1" ]; do
     case $1 in
+    "--runWeekends")
+        runWeekends=true
+        ;;
     "-f")
         forceRun=true
         #echo "forceRun=$forceRun"
